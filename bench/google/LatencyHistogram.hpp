@@ -4,14 +4,12 @@
 A fixed-memory latency histogram, for the one benchmark in this suite that
 measures a *distribution* rather than a mean.
 
-Why not a sample vector. `bench/net/net_workload_bench.cpp` keeps every sample
-in a `std::vector<uint64_t>` and sorts it, which is fine there — the samples are
-collected around a whole gateway call and the vector is filled outside anything
-being timed. Here the recording site is inside the timed region of a 2M-message
-replay, and a `push_back` there is wrong twice over: the amortised growth means
-one unlucky sample absorbs an entire reallocation (a multi-ms spike that reads
-as an engine stall, not as the instrument), and streaming 16 MB per op-kind
-through the cache evicts the very book levels the benchmark is measuring.
+Why not a sample vector. The recording site is inside the timed region of a
+2M-message replay, and a `push_back` there is wrong twice over: the amortised
+growth means one unlucky sample absorbs an entire reallocation (a multi-ms spike
+that reads as an engine stall, not as the instrument), and streaming 16 MB per
+op-kind through the cache evicts the very book levels the benchmark is
+measuring.
 
 So: HdrHistogram-style log-linear bucketing. 32 sub-buckets per octave, which
 bounds the reported error at 2^-5 = 3.125%, in 3.4 KB that stays resident in

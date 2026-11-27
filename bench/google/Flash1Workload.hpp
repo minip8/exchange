@@ -9,15 +9,14 @@
 
 namespace Exchange::Bench {
 /*
-Loads the flash1 harness's order stream so the networking benchmarks can
-replay it over the wire.
+Loads the flash1 harness's order stream so a benchmark can replay it.
 
 The stream is NOT internal to the harness binary. `./generator` writes it to
 `orders_<scenario>_s<seed>_n<count>.bin` and the harness only shells out when
 that file is missing (see harness.cpp's workload_path block). So the same
-bytes the flash1 conformance run sees can be fed through the gateway and the
-TCP path, which is the entire point: one workload, five volatility regimes,
-and network numbers that are directly comparable to engine numbers.
+bytes the flash1 conformance run sees can be replayed here, which is the
+entire point: one workload, five volatility regimes, and numbers that are
+directly comparable to the harness's own.
 
 Deliberately does NOT include external/.../src/harness.h. The record layout is
 a stable on-disk format, and redeclaring it means this target compiles whether

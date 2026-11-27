@@ -398,7 +398,7 @@ void flash1Bench(benchmark::State& state, std::string_view scenario) {
   `scripts/run_flash1.sh audit`. What is checked here is that the stream really
   replayed: the generator plants ~2% duplicate cancels and stale modifies, so
   zero rejects means the messages never reached the book, and a flood means the
-  run found a fast failure path. Same reasoning as net_workload_bench.
+  run found a fast failure path.
   */
   if (counters.fills == 0) {
     state.SkipWithError("no fills — the flash1 stream never crossed");
@@ -463,8 +463,8 @@ void flash1Bench(benchmark::State& state, std::string_view scenario) {
 
 // --- sidecar JSON -----------------------------------------------------------
 //
-// Hand-rolled, as in bench/net/net_workload_bench.cpp: this target links no
-// JSON library and is not going to grow one for eight fields.
+// Hand-rolled: this target links no JSON library and is not going to grow one
+// for eight fields.
 
 std::string jsonEscape(std::string_view text) {
   std::string escaped{};

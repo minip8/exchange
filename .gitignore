@@ -11,3 +11,4 @@ bench/results/
 
 # Real trader credentials. Only the .example.json is checked in.
 config/traders.json
+__pycache__/

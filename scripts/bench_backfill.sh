@@ -37,8 +37,8 @@
 #
 # Range limit, and why there are two build paths:
 #
-#   bench_matching_engine.cpp needs Symbol (a925d17) and bench_ring.cpp needs
-#   net_protocol (560595f). Neither can be built against an older engine.
+#   bench_matching_engine.cpp needs Symbol (a925d17), so it cannot be built
+#   against an older engine.
 #
 #   bench_orderbook.cpp and bench_flash1_replay.cpp can. The engine API they use
 #   — addOrder, removeOrder, modifyOrder, contains, buys()/sells() — is unchanged
@@ -140,11 +140,10 @@ for ref in "${COMMITS[@]}"; do
   # The benchmark sources under test are this tree's, not the historical ones.
   if [[ "${LEGACY}" -eq 1 ]]; then
     # Flat bench/, and only the sources that can compile against this engine:
-    # bench_matching_engine.cpp needs Symbol and bench_ring.cpp needs
-    # net_protocol, so neither is copied. Everything the flash1 replay needs
-    # lands beside them so its quoted includes resolve with no include-path
-    # juggling — Flash1Workload comes from bench/net/, which is standard-library
-    # only and has no engine or net dependency of its own.
+    # bench_matching_engine.cpp needs Symbol, so it is not copied. Everything
+    # the flash1 replay needs lands beside them so its quoted includes resolve
+    # with no include-path juggling — Flash1Workload is standard-library only
+    # and has no engine dependency of its own.
     cp "${REPO_ROOT}"/bench/google/BenchSupport.hpp \
        "${REPO_ROOT}"/bench/google/bench_orderbook.cpp \
        "${REPO_ROOT}"/bench/google/bench_main.cpp \
@@ -152,8 +151,8 @@ for ref in "${COMMITS[@]}"; do
        "${REPO_ROOT}"/bench/google/Flash1Bench.hpp \
        "${REPO_ROOT}"/bench/google/LatencyHistogram.hpp \
        "${REPO_ROOT}"/bench/google/TscTimer.hpp \
-       "${REPO_ROOT}"/bench/net/Flash1Workload.hpp \
-       "${REPO_ROOT}"/bench/net/Flash1Workload.cpp "${TREE}/bench/"
+       "${REPO_ROOT}"/bench/google/Flash1Workload.hpp \
+       "${REPO_ROOT}"/bench/google/Flash1Workload.cpp "${TREE}/bench/"
 
     # The historical bench/CMakeLists.txt names bench_matching_engine.cpp and
     # links benchmark::benchmark_main, but --hist-json is parsed by our own

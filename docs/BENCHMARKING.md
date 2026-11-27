@@ -1,16 +1,13 @@
 # Benchmarking
 
-Four things get measured, and they answer different questions:
+Two things get measured, and they answer different questions:
 
 | Suite | Question | Binary / script |
 |---|---|---|
 | **Google Benchmark** | how long does one book/engine operation take? | `exchange_bench` |
 | **flash1 harness** | is the engine *correct*, and how many messages/s under five volatility regimes? | `scripts/run_flash1.sh` |
-| **Network workload** | what does the networking layer cost, and where is the knee? | `net_workload_bench` |
-| **Loopback micro-probe** | ring egress vs `asio::post` — what does one wake carry? | `net_loopback_bench` |
 
-Plus two pipelines (`scripts/bench_pipeline.sh`, `scripts/net_bench_pipeline.sh`)
-that run, record and plot.
+Plus a pipeline (`scripts/bench_pipeline.sh`) that runs, records and plots.
 
 > **Always benchmark the Release config.** Every bench target links `engine`,
 > which propagates `debug_options` PUBLIC — so a bench built in `build/debug/`
@@ -21,14 +18,11 @@ that run, record and plot.
 - [Google Benchmark suite](#google-benchmark-suite)
 - [The flash1 harness](#the-flash1-harness)
 - [The engine benchmark pipeline](#the-engine-benchmark-pipeline)
-- [Network workload benchmark](#network-workload-benchmark)
-- [Loopback latency micro-probe](#loopback-latency-micro-probe)
-- [The network benchmark pipeline](#the-network-benchmark-pipeline)
 - [Reading the results](#reading-the-results)
 
 ## Google Benchmark suite
 
-Microbenchmarks over `OrderBook`, `MatchingEngine` and the SPSC ring.
+Microbenchmarks over `OrderBook` and `MatchingEngine`.
 googlebenchmark is pinned via FetchContent by `bench/google/CMakeLists.txt`.
 
 ```bash
@@ -45,7 +39,7 @@ cmake --build --preset bench
 What is in there: `BM_AddOrder_*` (empty book, at depth, matching top-of-book,
 sweeping levels), `BM_RemoveOrder_AtDepth`, `BM_MixedWorkload_SteadyState`,
 the `BM_GetOrderBook_By{Id,OrderId,Symbol}` lookups, `BM_Engine_AddOrder_Routed`,
-`BM_Engine_MultiBook_SteadyState`, and `BM_Ring{PushPop,Batch,PingPong}`.
+and `BM_Engine_MultiBook_SteadyState`.
 
 ## The flash1 harness
 
@@ -101,7 +95,6 @@ scripts/bench_pipeline.sh                 # quick: 5 flash1 perf reps/scenario
 scripts/bench_pipeline.sh --full          # 10 reps/scenario, median recorded
 scripts/bench_pipeline.sh --skip-flash1   # Google Benchmark suite only
 scripts/bench_pipeline.sh --skip-hist     # skip the per-op latency distribution
-scripts/bench_pipeline.sh --net           # also run the loopback latency bench
 scripts/bench_pipeline.sh --plot-only     # re-render plots from existing records
 ```
 
@@ -112,9 +105,7 @@ the trend across all of them. `--plot-only` re-renders every commit's snapshots
 from its own newest record, then the trend.
 
 Plotting needs `uv`; Python deps are declared inline in `scripts/plot_bench.py`
-(PEP 723). `--net` output is deliberately *not* folded into the record JSON — a
-latency distribution across pipeline depths and two egress implementations does
-not fit the one-number-per-scenario shape the plots are built around.
+(PEP 723).
 
 `exchange_bench` is invoked **twice**, and this is not an accident: the default
 run carries `--benchmark_filter='-^BM_Flash1_'` (the leading `-` is Google
@@ -165,8 +156,7 @@ The replay benchmark sits on the first rule, and can: `replayStream` uses only
 layout-independent and one identical instrument runs at every point.
 
 How far back it reaches depends on the benchmark. `bench_matching_engine.cpp`
-needs `Symbol` (`a925d17`), `bench_ring.cpp` needs `net_protocol` (`560595f`),
-and neither can build against an older engine. `bench_orderbook.cpp` and
+needs `Symbol` (`a925d17`) and cannot build against an older engine. `bench_orderbook.cpp` and
 `bench_flash1_replay.cpp` can — the engine API they use is unchanged back to
 `612785f`, and only book *construction* differs, which `BenchSupport.hpp` absorbs
 with a `__has_include("types/Symbol.hpp")` guard around `makeOrderBook()`. A tree
@@ -265,98 +255,6 @@ forbid the compiler from overlapping adjacent operations. The twin is the
 engine's number; the timed row is the instrument's. Note the twin is a *lower*
 bound for the same reason.
 
-## Network workload benchmark
-
-`net_workload_bench` replays the **flash1 order stream** through the networking
-layer, so the network numbers sit on the same axis as the engine numbers: same
-five volatility regimes, same messages, same prices, no second synthetic workload
-to keep honest.
-
-```bash
-cmake --build --preset net-bench
-./build/release/bench/net/net_workload_bench --help
-```
-
-```
---mode gateway|tcp|both   what to measure (default both)
---scenario NAME           repeatable; default all five flash1 scenarios
---count N                 messages requested of the generator (default 1000000)
---seed N                  workload seed (default 23)
---harness-dir PATH        where the flash1 harness lives
---rates A,B,C             offered rates for tcp mode; 0 means saturation
-                          (default 250000,500000,1000000,0)
---clients N               connections sharing the stream (default 1)
---scaling A,B,C           also run saturation at each client count
---io-threads N            server I/O threads (default 1)
---egress ring|post        server egress implementation (default ring)
---spin-us N               matching-thread idle spin (default 0)
---warmup-fraction F       leading share of the stream left untimed (0.05)
---subscribe-md            also subscribe each client to L2 depth
---json PATH               write machine-readable results
-```
-
-**Two modes.** `gateway` drives `Command`s straight through `MatchingLoop` with
-no sockets; the gap between it and the flash1 harness's own M msgs/s is the price
-of the gateway's ownership tracking, `leaves` and market data. `tcp` is
-**open-loop**: sends are paced at a target offered rate and the latency clock
-starts at the *scheduled* send time, not the actual one, so a driver that falls
-behind puts its own backlog into the number. That is the point — a closed-loop
-measurement cannot show a knee.
-
-The order stream lives on disk with the harness (`./generator` writes
-`orders_<scenario>_s<seed>_n<count>.bin`); the bench only shells out to generate
-one when it is missing. Building needs no `external/`; running does.
-
-### The gate
-
-There is no correctness hash here — correctness stays with
-`run_flash1.sh audit`. This gates on **reject counts** instead. The generator
-plants ~2% duplicate cancels and stale modifies, so:
-
-- **zero `UnknownOrder` rejects means the stream did not really replay**, and
-- a flood of them means the run found a fast failure path.
-
-Any coid mismatch on an ack is counted as `desync` and **fails the run**.
-
-## Loopback latency micro-probe
-
-`net_loopback_bench` reports p50/p99/p99.9 for the gateway alone and for a full
-TCP round trip, across three pipeline depths and both egress implementations.
-
-```bash
-cmake --build --preset loopback-bench
-./build/release/bench/loopback/net_loopback_bench [--iterations N] [--spin-us N] [--json PATH]
-```
-
-Measured result: the lock-free egress and `asio::post` are indistinguishable at
-depth 1, reach parity around depth 8, and the ring pulls ~8–10% ahead on median
-and throughput by depth 32 where one eventfd wake carries ~40 events. At this
-project's real load the ring buys nothing measurable — which is what the design
-predicted, and what the benchmark exists to check rather than assume.
-`--json PATH` writes the same numbers machine-readably; stdout is unchanged
-either way.
-
-## The network benchmark pipeline
-
-`scripts/net_bench_pipeline.sh` is the `bench_pipeline.sh` equivalent for the
-network: run, record to `bench/results/net/<shortsha>/run_<ts>_<sha>.json`, plot
-to that same directory. Same per-commit layout as the engine pipeline.
-
-```bash
-scripts/net_bench_pipeline.sh                  # quick: 200k-order stream, all five scenarios
-scripts/net_bench_pipeline.sh --full           # the canonical 1M-order stream, wider rate sweep
-scripts/net_bench_pipeline.sh --scenario normal   # repeatable
-scripts/net_bench_pipeline.sh --skip-loopback  # skip the egress micro-probe
-scripts/net_bench_pipeline.sh --plot-only      # re-render from existing records
-```
-
-Quick sweeps `100000,250000,500000,1000000,0` (0 = saturation) over 200k orders;
-`--full` uses 1M orders and adds a 2 M/s point. Client scaling is `1,2,4`. The
-pipeline runs with `--spin-us 200` so the numbers measure the transport rather
-than the idle-wake policy. Plots:
-`bench/results/net/<shortsha>/plots/{net_latency_vs_rate,net_throughput,net_scaling}.png`,
-plus `bench/results/net/plots/net_history.png` for the trend.
-
 ## Reading the results
 
 ### The flash1 score is the worst case, not the average
@@ -381,18 +279,10 @@ commit**, not against these figures. `BASELINE_MPS` in `scripts/plot_bench.py`
 draws the reference lines and should be treated the same way: a floor marker,
 not a target. Keep it in sync with the numbers above if you change either.
 
-### The network plots
-
-`net_latency_vs_rate.png` is the one that matters — p50/p99/p99.9 against offered
-load, with saturation marked. **The p50 and p99 curves are the signal.** The
-p99.9 tail is noisy on a loaded desktop (three hot threads with
-`--spin-us 200`), so a non-monotonic p99.9 between two paced points is scheduler
-noise, not a knee.
-
 ### Records
 
 `bench/results/` is gitignored. Records are timestamped and git-SHA-tagged, and
-both pipelines mark a run `dirty` if the working tree was not clean — so a
+the pipeline marks a run `dirty` if the working tree was not clean — so a
 record always says what it was measuring. Each lives in `<shortsha>/` beside the
 plots rendered from it; a directory is treated as a commit's iff its name is
 exactly seven hex characters, which is what keeps `plots/`, `net/` and

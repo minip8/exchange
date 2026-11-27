@@ -633,8 +633,8 @@ def plot_gb_history(history, plots_dir, svg):
 
 # The four message kinds the flash1 replay separates. Colour is the op-kind
 # channel here, which is why the percentile marks below are drawn in ink with
-# different linestyles rather than in the QUANTILES colours plot_net_bench.py
-# uses — there, quantiles are the series; here, they are annotation.
+# different linestyles rather than in colour — quantiles are annotation here,
+# not series.
 OP_KINDS = [("new", SERIES[0]), ("new_ioc", SERIES[1]),
             ("cancel", SERIES[2]), ("modify", SERIES[3])]
 OP_LABELS = {"new": "new", "new_ioc": "new (IOC)", "cancel": "cancel",

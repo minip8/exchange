@@ -2,17 +2,17 @@
 
 https://minip8.github.io/#project/cpp-exchange
 
-A limit-order-book matching engine in C++26, plus a networked front end around
-it.
+A limit-order-book matching engine in C++26. A networked front end is being
+rewritten by hand.
 
 ## Docs
 
 - **[docs/BUILDING.md](docs/BUILDING.md)** — prerequisites, the three build
   trees (`debug` / `tsan` / `release`), every preset, and where binaries land.
-- **[docs/RUNNING.md](docs/RUNNING.md)** — the server, the CLI, the browser GUI,
-  and the four checks that stand in for a unit-test suite.
+- **[docs/RUNNING.md](docs/RUNNING.md)** — the smoke test and the checks that
+  stand in for a unit-test suite.
 - **[docs/BENCHMARKING.md](docs/BENCHMARKING.md)** — Google Benchmark, the
-  flash1 conformance harness, the network benches, and how to read the numbers.
+  flash1 conformance harness, and how to read the numbers.
 
 ```bash
 cmake --preset debug && cmake --build --preset debug     # develop here
@@ -169,47 +169,7 @@ worst case, so the score halves, 1.21 → 0.58. Reverted in `fbd2446`.
 ![microbenchmarks](docs/bench/cb5c9ca/gb.png)
 ![per-operation latency distribution](docs/bench/cb5c9ca/flash1_latency.png)
 
-## Networking (feat. Claude)
+## Networking
 
-The engine is a pure in-process library; `exchange_server` is the networked
-front end around it. Two protocols over one core: a custom binary TCP
-protocol for algo clients, and WebSocket/JSON for the browser GUI. I/O
-threads feed a dedicated matching thread through lock-free SPSC rings.
-
-```bash
-cmake --build --preset debug
-cp config/traders.example.json config/traders.json   # then edit the keys
-./build/debug/src/net/exchange_server
-```
-
-- **binary TCP, port 9001, loopback only.** Never exposed publicly. Use
-  `exchange_cli --key <key>` — `help` lists the commands.
-- **HTTP + WebSocket, port 8080.** Serves `web/` and the GUI's `/ws`
-  endpoint. This is the only port that faces the internet.
-
-### Exposing it
-
-Only 8080 is meant to be reachable. Cloudflare Tunnel needs no inbound
-firewall rule and terminates TLS for you:
-
-```bash
-cloudflared tunnel --url http://localhost:8080
-```
-
-The binary port stays bound to 127.0.0.1 regardless (`--binary-bind` can
-change that, but there is no reason to). Give each trader their own key in
-`config/traders.json`; the file is gitignored and only the example is
-checked in.
-
-### Checks
-
-```bash
-./build/debug/src/net/net_smoke   # rings, gateway, codecs, fuzz, loopback
-./build/tsan/src/net/net_smoke    # the same, under ThreadSanitizer
-scripts/net_e2e.sh                # binary protocol + market-data replay gate
-scripts/ws_e2e.py                 # two browser clients trade; ladders agree
-```
-
-`net_smoke` must pass under both the `debug` (ASan/UBSan) and `tsan` trees.
-That pair is the substitute for a unit-test suite. See `CLAUDE.md` for the
-architecture and `.claude/plans/` for the design rationale.
+Being rewritten by hand. An earlier, AI-written version is kept on the
+`ai-networking` branch for reference.
