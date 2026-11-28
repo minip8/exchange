@@ -14,7 +14,8 @@ class Socket {
 
   ~Socket();
 
-  int fd() const noexcept { return m_fd; }
+  [[nodiscard]] int fd() const noexcept { return m_fd; }
+  [[nodiscard]] bool valid() const noexcept { return fd() >= 0; }
 
  private:
   int m_fd{-1};
