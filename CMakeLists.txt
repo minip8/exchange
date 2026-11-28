@@ -63,5 +63,8 @@ add_executable(app src/main.cpp)
 # Link the executable with your engine library and the compiler options
 target_link_libraries(app PRIVATE engine debug_options)
 
+# Net code
+add_subdirectory(src/net)
+
 # Benchmarking
 add_subdirectory(bench)
