@@ -4,3 +4,7 @@ CompileFlags:
     - "-fmodule-mapper=*"
     - "-fdeps-format=*"
     - "-fmodules-ts"
+    # clang has no P2996 yet; reflecting code is fenced off with __clangd__.
+    - "-freflection"
+  Add:
+    - "-D__clangd__"

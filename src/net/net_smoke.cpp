@@ -1,6 +1,9 @@
 #include <fcntl.h>
+#include <sys/socket.h>
 #include <unistd.h>
 
+#include <cassert>
+#include <cerrno>
 #include <print>
 #include <string_view>
 #include <utility>
@@ -12,11 +15,12 @@ int g_failures{0};
 
 // Not `assert`: Release defines NDEBUG, and the checks must run in every
 // config.
-void check(bool condition, std::string_view what) {
+bool check(bool condition, std::string_view what) {
   if (!condition) {
     std::println("FAIL: {}", what);
     ++g_failures;
   }
+  return condition;
 }
 
 // Asks the kernel rather than the object: F_GETFD fails with EBADF iff `fd`
@@ -107,10 +111,37 @@ void testSocketMoves() {
     check(isOpen(n), "move assign into empty leaves it open");
   }
 }
+void testSocketOpens() {
+  using namespace Exchange::Net;
+  // opens normally
+  {
+    auto s = Socket::open(AF_INET, SOCK_STREAM);
+    if (!check(s.has_value(), "socket no value")) return;
+    check(s->valid(), "socket no valid");
+    check(isOpen(s->fd()), "socket no open");
+    check(fcntl(s->fd(), F_GETFD) & FD_CLOEXEC, "fcntl does not agree");
+  }
+  {
+    int prev;
+    {
+      auto s = Socket{freshFd()};
+      prev = s.fd();
+    }
+    auto s = Socket::open(-67, SOCK_STREAM);
+    check(!s.has_value(), "socket has value ??");
+    check(s.error().err == EAFNOSUPPORT, "err not EAFNOSUPPORT");
+    check(s.error().op == NetOp::Socket, "op not Socket");
+    {
+      auto s2 = Socket{freshFd()};
+      check(prev == s2.fd(), "fd not the same");
+    }
+  }
+}
 }  // namespace
 
 int main() {
   testSocketMoves();
+  testSocketOpens();
 
   if (g_failures == 0) {
     std::println("net_smoke: all checks passed");

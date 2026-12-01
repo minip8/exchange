@@ -1,6 +1,12 @@
 #pragma once
 
+#include <expected>
+#include <string_view>
 #include <utility>
+
+#include "net/NetError.hpp"
+#include "utility/EnumToString.hpp"
+
 namespace Exchange::Net {
 class Socket {
  public:
@@ -14,10 +20,16 @@ class Socket {
 
   ~Socket();
 
+  [[nodiscard]] static std::expected<Socket, NetError> open(int domain,
+                                                            int type,
+                                                            int protocol = 0);
+
   [[nodiscard]] int fd() const noexcept { return m_fd; }
   [[nodiscard]] bool valid() const noexcept { return fd() >= 0; }
 
  private:
   int m_fd{-1};
 };
+
+constexpr std::string_view to_string(NetOp op) { return enum_to_string(op); }
 }  // namespace Exchange::Net

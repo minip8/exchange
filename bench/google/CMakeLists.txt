@@ -18,7 +18,8 @@ add_executable(exchange_bench
   bench_flash1_replay.cpp
   # The flash1 stream loader. Compiled as a source of this target, NOT as a
   # library: a separate target that did not also link `debug_options` would
-  # hand a std::vector across a _GLIBCXX_DEBUG boundary in Debug builds.
+  # mix debug_options and non-debug_options TUs in Debug builds — an ODR
+  # hazard whenever debug_options changes container layouts (_GLIBCXX_DEBUG).
   Flash1Workload.cpp
 )
 

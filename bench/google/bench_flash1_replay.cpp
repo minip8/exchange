@@ -297,8 +297,8 @@ which is both a pile of -Wunused-function warnings and a way for this file to
 rot without anyone noticing. The branch folds away at -O3 either way.
 */
 constexpr bool kSanitizedBuild{
-#if defined(_GLIBCXX_DEBUG) || defined(__SANITIZE_ADDRESS__) || \
-    defined(__SANITIZE_THREAD__)
+#if defined(_GLIBCXX_DEBUG) || defined(_GLIBCXX_ASSERTIONS) || \
+    defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
     true
 #else
     false
@@ -312,7 +312,7 @@ void flash1Bench(benchmark::State& state, std::string_view scenario) {
     // `engine` in Debug. Without this guard a Debug run produces a beautifully
     // shaped histogram that is off by ~50x, and nothing about it looks wrong.
     state.SkipWithError(
-        "built with sanitizers/_GLIBCXX_DEBUG — latency numbers here would be "
+        "built with sanitizers/_GLIBCXX_ASSERTIONS — latency numbers here would be "
         "meaningless; build with the release preset");
     return;
   }

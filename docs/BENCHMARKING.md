@@ -11,7 +11,7 @@ Plus a pipeline (`scripts/bench_pipeline.sh`) that runs, records and plots.
 
 > **Always benchmark the Release config.** Every bench target links `engine`,
 > which propagates `debug_options` PUBLIC — so a bench built in `build/debug/`
-> carries ASan/UBSan/LSan and `_GLIBCXX_DEBUG` even though it also sets
+> carries ASan/UBSan/LSan and `_GLIBCXX_ASSERTIONS` even though it also sets
 > `-O3 -march=native` on itself. Optimized *and* sanitized numbers are
 > meaningless. See [BUILDING.md](BUILDING.md#debug-vs-release-which-to-use-when).
 

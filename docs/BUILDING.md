@@ -18,7 +18,7 @@ an ad-hoc `-B` path.
 
 | Tool | Needed for | Notes |
 |---|---|---|
-| **g++ 14+** | everything | C++26: `std::expected`, `std::print`, `std::function_ref`, deducing `this`. Developed against GCC 16 trunk. |
+| **g++ 16+** | everything | C++26: `std::expected`, `std::print`, `std::function_ref`, deducing `this`, and static reflection (`-freflection`, `<meta>`). The presets pin `g++-16`; configure fails fast if the compiler lacks reflection. |
 | **CMake 4.3.3+** | everything | `cmake_minimum_required(VERSION 4.3.3)`. |
 | **Ninja** | everything | All presets pin the Ninja generator. |
 | **Boost headers 1.83+** | the flash1 harness | `apt install libboost-dev`. |
@@ -50,8 +50,8 @@ exists to prevent.
 
 | Preset | Tree | Flags | Use it for |
 |---|---|---|---|
-| `debug` | `build/debug/` | `-Og -g3`, ASan + UBSan + LSan, `_GLIBCXX_DEBUG`, `-Wall -Wextra -Wpedantic -Wshadow -Wconversion` | Day-to-day development. The default. |
-| `tsan` | `build/tsan/` | `-Og -g3`, ThreadSanitizer, `_GLIBCXX_DEBUG` | Anything multi-threaded. TSan cannot coexist with ASan, hence a separate tree. |
+| `debug` | `build/debug/` | `-Og -g3`, ASan + UBSan + LSan, `_GLIBCXX_ASSERTIONS`, `-Wall -Wextra -Wpedantic -Wshadow -Wconversion` | Day-to-day development. The default. |
+| `tsan` | `build/tsan/` | `-Og -g3`, ThreadSanitizer, `_GLIBCXX_ASSERTIONS` | Anything multi-threaded. TSan cannot coexist with ASan, hence a separate tree. |
 | `release` | `build/release/` | `-O3`, no sanitizers | The **only** config perf numbers may come from. Also what the flash1 adapter ships as. |
 
 Which sanitizers the Debug config carries is chosen by the `EXCHANGE_SANITIZER`
@@ -91,21 +91,23 @@ So, for example: `./build/debug/app`,
 
 ## Debug vs Release: which to use when
 
-**Develop in Debug.** The sanitizers plus `_GLIBCXX_DEBUG` are what catch the
-bugs, and there is no unit-test suite to catch them instead.
+**Develop in Debug.** The sanitizers plus `_GLIBCXX_ASSERTIONS` are what catch the
+bugs, and there is no unit-test suite to catch them instead. (Not
+`_GLIBCXX_DEBUG`: libstdc++'s debug-mode iterators are not consteval-safe, so
+`<meta>` fails to compile under it with GCC 16.)
 
 **Benchmark in Release, always.** `exchange_bench` sets `-O3 -march=native` on
 itself in every config, but it links `engine`, which propagates `debug_options`
 as a PUBLIC dependency — so a bench binary built in `build/debug/` is still
-sanitized and still carries `_GLIBCXX_DEBUG`. Optimized *and* sanitized numbers
+sanitized and still carries `_GLIBCXX_ASSERTIONS`. Optimized *and* sanitized numbers
 are meaningless.
 
 **`flash1_adapter`** is deliberately sanitizer-free in *any* config: it compiles
 `OrderBook.cpp` directly rather than linking `engine`, so `debug_options` never
 reaches it and harness numbers never depend on how some tree happens to be
 configured. Don't copy that trick into anything else that links `engine` —
-mixing the two would mismatch `std::vector` layouts across the
-`_GLIBCXX_DEBUG` boundary.
+mixing `debug_options` and non-`debug_options` TUs is an ODR hazard whenever
+the Debug flags change container layouts (as `_GLIBCXX_DEBUG` would).
 
 ## Options
 
@@ -123,6 +125,14 @@ mixing the two would mismatch `std::vector` layouts across the
 **Stale tree / wrong compiler picked up** — delete the tree and re-configure:
 `rm -rf build/debug && cmake --preset debug`. The preset pins the generator and
 config, so a re-configure over an existing tree is otherwise safe.
+
+**`-freflection` / `<meta>` errors, or "lacks C++26 reflection" at configure**
+— the tree was configured with an older compiler (CMake caches it on first
+configure). `cmake --preset <name> --fresh` picks up the preset's `g++-16`.
+
+**clangd flags `^^` / `template for`** — clang has no P2996 yet. Fence
+reflecting code with `#ifndef __clangd__` (`.clangd` defines it and strips
+`-freflection`).
 
 **`compile_commands.json`** is a symlink at the repo root pointing at
 `build/debug/compile_commands.json`, for clangd. Configure the `debug` tree at
