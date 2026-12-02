@@ -4,6 +4,7 @@
 #include <string_view>
 #include <utility>
 
+#include "net/Endpoint.hpp"
 #include "net/NetError.hpp"
 #include "utility/EnumToString.hpp"
 
@@ -26,6 +27,14 @@ class Socket {
 
   [[nodiscard]] int fd() const noexcept { return m_fd; }
   [[nodiscard]] bool valid() const noexcept { return fd() >= 0; }
+
+  [[nodiscard]] std::expected<void, NetError> setsockopt(int level, int name,
+                                                         int value);
+  [[nodiscard]] std::expected<void, NetError> bind(Endpoint local);
+  [[nodiscard]] std::expected<void, NetError> listen(int backlog);
+  [[nodiscard]] std::expected<void, NetError> listen();
+
+  [[nodiscard]] std::expected<Endpoint, NetError> localEndpoint() const;
 
  private:
   int m_fd{-1};
