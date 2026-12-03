@@ -21,7 +21,7 @@ struct Port {
  */
 struct Endpoint {
   static constexpr Ipv4 kLoopback{0x7F000001};  // 127.0.0.1
-  static constexpr Ipv4 kAny{0};               // 0.0.0.0
+  static constexpr Ipv4 kAny{0};                // 0.0.0.0
 
   Ipv4 ip{};
   Port port{};
