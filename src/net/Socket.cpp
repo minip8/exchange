@@ -5,7 +5,6 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-#include <cassert>
 #include <cerrno>
 #include <concepts>
 #include <expected>
@@ -28,6 +27,30 @@ std::expected<R, NetError> sysResult(R rc, NetOp op) {
 }
 
 constexpr auto discardResult = [](auto) {};
+
+sockaddr_in toSockaddrIn(const Endpoint e) {
+  sockaddr_in si{};
+  si.sin_addr.s_addr = htonl(e.ip.value);
+  si.sin_port = htons(e.port.value);
+  si.sin_family = AF_INET;
+  return si;
+}
+
+Endpoint toEndpoint(const sockaddr_in si) {
+  return {.ip = {ntohl(si.sin_addr.s_addr)}, .port = {ntohs(si.sin_port)}};
+}
+
+std::expected<Endpoint, NetError> queryEndpoint(decltype(&::getsockname) query,
+                                                int fd, NetOp op) {
+  sockaddr_in si{};
+  socklen_t len{sizeof(si)};
+  return sysResult(query(fd, reinterpret_cast<sockaddr*>(&si), &len), op)
+      .and_then([&si, op](int) -> std::expected<Endpoint, NetError> {
+        if (si.sin_family != AF_INET)
+          return std::unexpected(NetError{.op = op, .err = EAFNOSUPPORT});
+        return toEndpoint(si);
+      });
+}
 }  // namespace
 
 namespace Exchange::Net {
@@ -55,10 +78,7 @@ std::expected<void, NetError> Socket::setsockopt(int level, int name,
       .transform(discardResult);
 }
 std::expected<void, NetError> Socket::bind(Endpoint local) {
-  sockaddr_in si{};
-  si.sin_family = AF_INET;
-  si.sin_port = htons(local.port.value);
-  si.sin_addr.s_addr = htonl(local.ip.value);
+  sockaddr_in si = toSockaddrIn(local);
 
   return sysResult(::bind(m_fd, reinterpret_cast<sockaddr*>(&si), sizeof(si)),
                    NetOp::Bind)
@@ -69,15 +89,26 @@ std::expected<void, NetError> Socket::listen(int backlog) {
       .transform(discardResult);
 }
 std::expected<void, NetError> Socket::listen() { return listen(SOMAXCONN); }
-std::expected<Endpoint, NetError> Socket::localEndpoint() const {
+std::expected<std::pair<Socket, Endpoint>, NetError> Socket::accept() const {
   sockaddr_in si{};
   socklen_t len{sizeof(si)};
-  return sysResult(::getsockname(m_fd, reinterpret_cast<sockaddr*>(&si), &len),
-                   NetOp::GetSockName)
-      .transform([&si](int) {
-        assert(si.sin_family == AF_INET);
-        return Endpoint{.ip = {ntohl(si.sin_addr.s_addr)},
-                        .port = {ntohs(si.sin_port)}};
-      });
+  return sysResult(::accept4(m_fd, reinterpret_cast<sockaddr*>(&si), &len,
+                             SOCK_CLOEXEC),
+                   NetOp::Accept)
+      .transform(
+          [&si](int fd) { return std::make_pair(Socket{fd}, toEndpoint(si)); });
+}
+std::expected<void, NetError> Socket::connect(Endpoint remote) {
+  sockaddr_in si = toSockaddrIn(remote);
+  return sysResult(
+             ::connect(m_fd, reinterpret_cast<sockaddr*>(&si), sizeof(si)),
+             NetOp::Connect)
+      .transform(discardResult);
+}
+std::expected<Endpoint, NetError> Socket::localEndpoint() const {
+  return queryEndpoint(::getsockname, m_fd, NetOp::GetSockName);
+}
+std::expected<Endpoint, NetError> Socket::peerEndpoint() const {
+  return queryEndpoint(::getpeername, m_fd, NetOp::GetPeerName);
 }
 }  // namespace Exchange::Net

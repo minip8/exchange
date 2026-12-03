@@ -1,12 +1,10 @@
 #pragma once
 
 #include <expected>
-#include <string_view>
 #include <utility>
 
 #include "net/Endpoint.hpp"
 #include "net/NetError.hpp"
-#include "utility/EnumToString.hpp"
 
 namespace Exchange::Net {
 class Socket {
@@ -33,12 +31,15 @@ class Socket {
   [[nodiscard]] std::expected<void, NetError> bind(Endpoint local);
   [[nodiscard]] std::expected<void, NetError> listen(int backlog);
   [[nodiscard]] std::expected<void, NetError> listen();
+  [[nodiscard]] std::expected<std::pair<Socket, Endpoint>, NetError> accept()
+      const;
+  [[nodiscard]] std::expected<void, NetError> connect(Endpoint remote);
 
   [[nodiscard]] std::expected<Endpoint, NetError> localEndpoint() const;
+  [[nodiscard]] std::expected<Endpoint, NetError> peerEndpoint() const;
 
  private:
   int m_fd{-1};
 };
 
-constexpr std::string_view to_string(NetOp op) { return enum_to_string(op); }
 }  // namespace Exchange::Net
