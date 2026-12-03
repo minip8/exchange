@@ -75,6 +75,11 @@ tree, the rest build a single target.
 | `release` | Release | everything |
 | `bench` | Release | `exchange_bench` (Google Benchmark suite) |
 | `flash1` | Release | `flash1_adapter` (the conformance harness adapter) |
+| `smoke` | Debug+ASan | `net_smoke` (networking smoke test) |
+| `tests` | Debug+ASan | `net_tests` (networking GoogleTest suite) |
+
+The networking tests run through **test presets**, one per tree:
+`ctest --preset debug` (also `tsan`, `release`).
 
 ## Where binaries land
 
@@ -82,6 +87,8 @@ Relative to the tree root (`build/debug/`, `build/tsan/`, `build/release/`):
 
 ```
 app                                # engine smoke test (src/main.cpp)
+src/net/net_smoke                  # networking smoke test
+tests/net/net_tests                # networking tests (GoogleTest; run via ctest)
 bench/google/exchange_bench        # Google Benchmark microbenchmarks
 flash1_adapter.so                  # Release only, via scripts/run_flash1.sh build
 ```
@@ -92,7 +99,7 @@ So, for example: `./build/debug/app`,
 ## Debug vs Release: which to use when
 
 **Develop in Debug.** The sanitizers plus `_GLIBCXX_ASSERTIONS` are what catch the
-bugs, and there is no unit-test suite to catch them instead. (Not
+bugs, and the engine has no unit-test suite to catch them instead. (Not
 `_GLIBCXX_DEBUG`: libstdc++'s debug-mode iterators are not consteval-safe, so
 `<meta>` fails to compile under it with GCC 16.)
 

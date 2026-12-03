@@ -78,6 +78,35 @@
             "configurePreset": "debug",
             "displayName": "net_smoke (Debug)",
             "targets": ["net_smoke"]
+        },
+        {
+            "name": "tests",
+            "configurePreset": "debug",
+            "displayName": "net_tests (Debug)",
+            "targets": ["net_tests"]
+        }
+    ],
+    "testPresets": [
+        {
+            "name": "base",
+            "hidden": true,
+            "output": { "outputOnFailure": true },
+            "execution": { "noTestsAction": "error" }
+        },
+        {
+            "name": "debug",
+            "inherits": "base",
+            "configurePreset": "debug"
+        },
+        {
+            "name": "tsan",
+            "inherits": "base",
+            "configurePreset": "tsan"
+        },
+        {
+            "name": "release",
+            "inherits": "base",
+            "configurePreset": "release"
         }
     ]
 }

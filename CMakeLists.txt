@@ -102,5 +102,10 @@ target_link_libraries(app PRIVATE engine debug_options)
 # Net code
 add_subdirectory(src/net)
 
+# Tests (networking layer only — the engine has none by design; see
+# CLAUDE.md). enable_testing() must be at the top level for ctest to see them.
+enable_testing()
+add_subdirectory(tests)
+
 # Benchmarking
 add_subdirectory(bench)

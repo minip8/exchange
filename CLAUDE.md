@@ -30,8 +30,13 @@ cmake --build --preset tsan       # everything, ThreadSanitizer
 cmake --build --preset bench      # just exchange_bench (Release)
 cmake --build --preset flash1     # just the flash1 adapter (Release)
 
-# Run the smoke-test executable
+# Run the smoke-test executables
 ./build/debug/app
+./build/debug/src/net/net_smoke
+
+# Run the networking tests (GoogleTest, via ctest)
+ctest --preset debug
+ctest --preset debug -R 'SocketTest\.'   # a subset, by regex
 
 # Run benchmarks
 ./build/release/bench/google/exchange_bench
@@ -45,7 +50,7 @@ cmake --build --preset flash1     # just the flash1 adapter (Release)
 
 `cmake --preset` resolves `CMakePresets.json` from the **current working directory**, so scripts that may be invoked from anywhere must `cd` to the repo root first (both `scripts/run_flash1.sh` and `scripts/bench_pipeline.sh` do).
 
-There is **no unit-test suite** and none should be added — correctness is exercised via `src/main.cpp`, the benchmarks, and the flash1 conformance harness (the real gate for the engine; see below). `src/main.cpp` is a hand-rolled smoke test: it checks with a local `check()` helper rather than `assert`, because Release defines `NDEBUG` and would compile the assertions away. It prints each failure and exits non-zero, so it is usable as a CI step.
+The **engine** has **no unit-test suite** and none should be added — its correctness is exercised via `src/main.cpp`, the benchmarks, and the flash1 conformance harness (the real gate for the engine; see below). The rule is engine-only: the **networking layer** has no external harness to lean on, so it carries its own tests (see "Networking" below). `src/main.cpp` is a hand-rolled smoke test: it checks with a local `check()` helper rather than `assert`, because Release defines `NDEBUG` and would compile the assertions away. It prints each failure and exits non-zero, so it is usable as a CI step.
 
 `bench/CMakeLists.txt` is a pure dispatcher over two peer suites, each owning its own `CMakeLists.txt`: `bench/google/` (the Google Benchmark microbenchmarks — target `exchange_bench`, which also pins the googlebenchmark FetchContent dependency) and `bench/flash1/` (the external conformance harness adapter). Benchmark results and plots land in the gitignored `bench/results/`, one directory per measured commit.
 
@@ -140,6 +145,8 @@ Recoverable failures use `std::expected<T, EngineError>` (never exceptions). `En
 
 There is currently no networking layer. The user is **writing it by hand** as a learning exercise. An earlier AI-written version lives on the `ai-networking` branch as an answer key.
 
+- Unlike the engine, the networking layer **has tests**, in GoogleTest (pinned `v1.18.0` via FetchContent in `tests/CMakeLists.txt`). Layout: one `tests/net/<Unit>Test.cpp` per header under `include/net/` (`SocketTest`, `EndpointTest`, `NetErrorTest`), plus `ConnectionTest.cpp` for multi-socket integration behaviour; a new unit gets a new file, and a file splits when it grows, not before. Shared helpers are in `tests/net/NetTestSupport.hpp`: `succeeded(r)` / `failsWith(r, op, errno)` (use as `ASSERT_TRUE(succeeded(r))`), kernel-side probes (`isOpen`, `kernelPort`, ...) that check `Socket` independently of its own reporting, and ADL `PrintTo` overloads so failures print `127.0.0.1:8080` and formatted `NetError`s. All files build into one `net_tests` binary; `gtest_discover_tests` (`DISCOVERY_MODE PRE_TEST`) registers each `TEST` with ctest, which runs each in its own process. Run with `ctest --preset debug` (or `tsan` / `release`); `-R <regex>` to select.
+- `src/net/net_smoke.cpp` is a **smoke test only** — one hand-rolled happy path (listen, connect, accept, endpoints agree), exiting non-zero at the first failure. Detailed and error-path behaviour belongs in `tests/net/`, not there.
 - Do **not** write, scaffold or generate networking code unless the user explicitly asks for it. Explaining concepts, reviewing code the user wrote, and answering questions are fine.
 - Don't pull designs from `ai-networking` into `main` unprompted. If the user asks how the old version did something, `git show ai-networking:<path>` is the way to look.
 

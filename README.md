@@ -10,7 +10,7 @@ rewritten by hand.
 - **[docs/BUILDING.md](docs/BUILDING.md)** — prerequisites, the three build
   trees (`debug` / `tsan` / `release`), every preset, and where binaries land.
 - **[docs/RUNNING.md](docs/RUNNING.md)** — the smoke test and the checks that
-  stand in for a unit-test suite.
+  stand in for an engine unit-test suite.
 - **[docs/BENCHMARKING.md](docs/BENCHMARKING.md)** — Google Benchmark, the
   flash1 conformance harness, and how to read the numbers.
 
