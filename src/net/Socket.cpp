@@ -111,4 +111,53 @@ std::expected<Endpoint, NetError> Socket::localEndpoint() const {
 std::expected<Endpoint, NetError> Socket::peerEndpoint() const {
   return queryEndpoint(::getpeername, m_fd, NetOp::GetPeerName);
 }
+std::expected<std::size_t, NetError> Socket::send(
+    std::span<const std::byte> data) {
+  return sysResult(::send(m_fd, data.data(), data.size_bytes(), MSG_NOSIGNAL),
+                   NetOp::Send)
+      .transform([](ssize_t n) {  // cannot be negative, since -1 case will
+                                  // result in a std::unexpected
+        return static_cast<std::size_t>(n);
+      });
+}
+/*
+ * assumes non-empty buffer
+ */
+std::expected<std::size_t, NetError> Socket::recv(std::span<std::byte> buffer) {
+  return sysResult(::recv(m_fd, buffer.data(), buffer.size_bytes(), 0),
+                   NetOp::Recv)
+      .transform([](ssize_t n) {  // cannot be negative, since -1 case will
+                                  // result in a std::unexpected
+        return static_cast<std::size_t>(n);
+      });
+}
+std::expected<void, NetError> sendAll(Socket& s,
+                                      std::span<const std::byte> data) {
+  std::size_t pos = 0;
+  while (pos < data.size()) {
+    auto toSend = data.subspan(pos);
+    auto res = s.send(toSend);
+    if (!res.has_value()) {
+      if (res.error().err == EINTR) continue;
+      return std::unexpected(res.error());
+    }
+    pos += res.value();
+  }
+  return {};
+}
+std::expected<std::size_t, NetError> recvExact(Socket& s,
+                                               std::span<std::byte> buffer) {
+  std::size_t pos = 0;
+  while (pos < buffer.size()) {
+    auto rest = buffer.subspan(pos);
+    auto res = s.recv(rest);
+    if (!res.has_value()) {
+      if (res.error().err == EINTR) continue;
+      return std::unexpected(res.error());
+    }
+    if (res.value() == 0) return pos;
+    pos += res.value();
+  }
+  return pos;
+}
 }  // namespace Exchange::Net
