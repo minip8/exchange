@@ -48,6 +48,11 @@ class Socket {
   int m_fd{-1};
 };
 
+/*
+ * opens ipv4 socket with SO_REUSEADDR and binds to endpoint
+ */
+[[nodiscard]] std::expected<Socket, NetError> listenTcp(Endpoint endpoint);
+
 [[nodiscard]] std::expected<void, NetError> sendAll(
     Socket& s, std::span<const std::byte> data);
 

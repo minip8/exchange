@@ -131,6 +131,14 @@ std::expected<std::size_t, NetError> Socket::recv(std::span<std::byte> buffer) {
         return static_cast<std::size_t>(n);
       });
 }
+std::expected<Socket, NetError> listenTcp(Endpoint e) {
+  return Socket::open(AF_INET, SOCK_STREAM).and_then([&](Socket&& s) {
+    return s.setsockopt(SOL_SOCKET, SO_REUSEADDR, 1)
+        .and_then([&] { return s.bind(e); })
+        .and_then([&] { return s.listen(); })
+        .transform([&] { return std::move(s); });
+  });
+}
 std::expected<void, NetError> sendAll(Socket& s,
                                       std::span<const std::byte> data) {
   std::size_t pos = 0;
