@@ -15,6 +15,7 @@ int main() {
     return 1;
   }
   auto& listener = *opened;
+  std::array<std::byte, 4096> buf{};
   while (true) {
     auto accepted = listener.accept();
     if (!accepted.has_value()) {
@@ -22,7 +23,6 @@ int main() {
       continue;
     }
     auto& [conn, peer] = *accepted;
-    std::array<std::byte, 4096> buf{};
     while (true) {
       auto n = conn.recv(buf);
       if (!n.has_value()) {
