@@ -3,9 +3,15 @@
 #include <gtest/gtest.h>
 #include <sys/socket.h>
 
+#include <array>
 #include <cerrno>
+#include <cstddef>
 #include <optional>
+#include <span>
+#include <string_view>
+#include <thread>
 #include <utility>
+#include <vector>
 
 #include "NetTestSupport.hpp"
 #include "net/Endpoint.hpp"
@@ -98,6 +104,100 @@ TEST_F(ConnectionTest, ConnectingToANonListeningPortIsRefused) {
   ASSERT_TRUE(succeeded(client));
   EXPECT_TRUE(
       failsWith(client->connect(*target), NetOp::Connect, ECONNREFUSED));
+}
+
+std::span<const std::byte> bytes(std::string_view s) {
+  return std::as_bytes(std::span{s});
+}
+std::string_view text(std::span<const std::byte> b) {
+  return {reinterpret_cast<const char*>(b.data()), b.size()};
+}
+
+// A connected pair, client <-> server end, on top of ConnectionTest's
+// listener.
+class ConnectedTest : public ConnectionTest {
+ protected:
+  void SetUp() override {
+    ConnectionTest::SetUp();
+    if (HasFatalFailure()) return;
+    auto client = openTcp();
+    ASSERT_TRUE(succeeded(client));
+    ASSERT_TRUE(succeeded(client->connect(m_server)));
+    auto accepted = m_listener->accept();
+    ASSERT_TRUE(succeeded(accepted));
+    m_client.emplace(std::move(*client));
+    m_conn.emplace(std::move(accepted->first));
+  }
+
+  std::optional<Socket> m_client;  // reset() to close the client end
+  std::optional<Socket> m_conn;
+};
+
+// TCP is a byte stream: two sends can come out of one recv. (On loopback the
+// bytes land in the receive queue during send(), so this is deterministic.)
+TEST_F(ConnectedTest, BytesArriveInOrderWithNoMessageBoundaries) {
+  ASSERT_TRUE(succeeded(sendAll(*m_client, bytes("hello"))));
+  ASSERT_TRUE(succeeded(sendAll(*m_client, bytes("world"))));
+
+  std::array<std::byte, 64> buf{};
+  auto n = m_conn->recv(buf);
+  ASSERT_TRUE(succeeded(n));
+  EXPECT_EQ(text(std::span{buf}.first(*n)), "helloworld");
+}
+
+TEST_F(ConnectedTest, RecvReturnsZeroWhenPeerCloses) {
+  m_client.reset();
+  std::array<std::byte, 8> buf{};
+  auto n = m_conn->recv(buf);
+  ASSERT_TRUE(succeeded(n));
+  EXPECT_EQ(*n, 0u);
+}
+
+// The first send after the peer closes succeeds (the kernel can't know yet);
+// the peer answers it with a reset, so the second fails. Without MSG_NOSIGNAL
+// that second send would kill the test process with SIGPIPE.
+TEST_F(ConnectedTest, SendToClosedPeerFailsWithEpipeNotSigpipe) {
+  m_client.reset();
+  EXPECT_TRUE(succeeded(m_conn->send(bytes("x"))));
+  EXPECT_TRUE(failsWith(m_conn->send(bytes("x")), NetOp::Send, EPIPE));
+}
+
+TEST_F(ConnectedTest, RecvExactReturnsShortCountThenZeroOnClose) {
+  ASSERT_TRUE(succeeded(sendAll(*m_client, bytes("abc"))));
+  m_client.reset();
+
+  std::array<std::byte, 10> buf{};
+  auto first = recvExact(*m_conn, buf);
+  ASSERT_TRUE(succeeded(first));
+  EXPECT_EQ(*first, 3u) << "peer closed mid-message";
+  auto second = recvExact(*m_conn, buf);
+  ASSERT_TRUE(succeeded(second));
+  EXPECT_EQ(*second, 0u) << "peer closed between messages";
+}
+
+// 8 MiB is far more than the socket buffers hold, so the reader must run
+// concurrently: with nobody reading, a blocking sender stalls once they fill.
+// recv() returns whatever has arrived, so recvExact's resume path runs many
+// times. (A blocking send() on Linux usually queues everything before
+// returning; sendAll's resume path really runs with signals or non-blocking
+// sockets.)
+TEST_F(ConnectedTest, SendAllAndRecvExactMoveALargePayloadIntact) {
+  std::vector<std::byte> out(8 << 20);
+  std::vector<std::byte> in(out.size());
+  for (std::size_t i = 0; i < out.size(); ++i) {
+    out[i] = static_cast<std::byte>(i * 31 + 7);
+  }
+
+  std::expected<std::size_t, NetError> received;
+  {
+    std::jthread reader([&] { received = recvExact(*m_conn, in); });
+    EXPECT_TRUE(succeeded(sendAll(*m_client, out)));
+    m_client.reset();  // if sendAll failed, EOF unblocks the reader
+  }  // joins
+
+  ASSERT_TRUE(succeeded(received));
+  EXPECT_EQ(*received, out.size());
+  EXPECT_TRUE(out == in);
 }
 
 }  // namespace

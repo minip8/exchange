@@ -12,5 +12,7 @@ target_link_libraries(net_tests PRIVATE net GTest::gtest_main)
 # Registers every TEST as its own ctest entry, so ctest runs each one in a
 # fresh process (a clean fd table per test). PRE_TEST lists the tests when
 # ctest runs rather than as a post-build step, so a build never has to
-# execute a sanitized binary.
-gtest_discover_tests(net_tests DISCOVERY_MODE PRE_TEST)
+# execute a sanitized binary. TIMEOUT turns a hung test (a recv loop that
+# never sees EOF, a blocking call with no peer) into a failure in seconds
+# rather than ctest's default 1500.
+gtest_discover_tests(net_tests DISCOVERY_MODE PRE_TEST PROPERTIES TIMEOUT 10)
