@@ -71,12 +71,25 @@ inline std::expected<Socket, NetError> openTcp() {
 // A loopback listener on a kernel-chosen port (port 0), so tests never clash
 // with each other, or with anything else on the machine.
 inline std::expected<Socket, NetError> makeListener() {
-  return openTcp().and_then([](Socket&& s) {
-    return s.setsockopt(SOL_SOCKET, SO_REUSEADDR, 1)
-        .and_then([&] { return s.bind(Endpoint::loopback(Port{0})); })
-        .and_then([&] { return s.listen(); })
-        .transform([&] { return std::move(s); });
-  });
+  return listenTcp(Endpoint::loopback(Port{0}));
+}
+
+// A SOL_SOCKET option read straight from the kernel, e.g. SO_ACCEPTCONN
+// (is it listening?) or SO_REUSEADDR. -1 if the query itself fails.
+inline int socketOption(int fd, int name) {
+  int value{0};
+  socklen_t len{sizeof(value)};
+  if (::getsockopt(fd, SOL_SOCKET, name, &value, &len) == -1) return -1;
+  return value;
+}
+
+// A loopback port number the kernel knows is free: bind port 0, read back
+// what it picked, release it. Something else could grab it before the
+// caller rebinds, but these are tests, not a fortress. 0 on failure.
+inline uint16_t freeLoopbackPort() {
+  auto probe = openTcp();
+  if (!probe || !probe->bind(Endpoint::loopback(Port{0}))) return 0;
+  return kernelPort(probe->fd());
 }
 
 // ASSERT_TRUE(succeeded(r)): on failure, prints the NetError.

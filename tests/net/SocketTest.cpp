@@ -142,15 +142,7 @@ TEST(SocketTest, BindingATakenPortFails) {
 // Port 0 reads the same in either byte order, so a test that only ever binds
 // port 0 cannot see a missing htons/ntohs. Bind a real number instead.
 TEST(SocketTest, FixedPortRoundTripsInNetworkByteOrder) {
-  // Borrow a number the kernel knows is free, then release it. Something else
-  // could grab it in between, but this is a test, not a fortress.
-  uint16_t port{0};
-  {
-    auto probe = openTcp();
-    ASSERT_TRUE(succeeded(probe));
-    ASSERT_TRUE(succeeded(probe->bind(Endpoint::loopback(Port{0}))));
-    port = kernelPort(probe->fd());
-  }
+  const uint16_t port{freeLoopbackPort()};
   ASSERT_NE(port, 0) << "probe got a port";
 
   auto s = openTcp();
@@ -162,6 +154,22 @@ TEST(SocketTest, FixedPortRoundTripsInNetworkByteOrder) {
   auto got = s->localEndpoint();
   ASSERT_TRUE(succeeded(got));
   EXPECT_EQ(*got, want);
+}
+
+// listenTcp must bind what it is asked for: the listener tests above all use
+// port 0, which a hardcoded port 0 would pass too.
+TEST(SocketTest, ListenTcpListensOnTheRequestedEndpoint) {
+  const uint16_t port{freeLoopbackPort()};
+  ASSERT_NE(port, 0) << "probe got a port";
+
+  const Endpoint want{Endpoint::loopback(Port{port})};
+  auto listener = listenTcp(want);
+  ASSERT_TRUE(succeeded(listener));
+  auto got = listener->localEndpoint();
+  ASSERT_TRUE(succeeded(got));
+  EXPECT_EQ(*got, want);
+  EXPECT_EQ(socketOption(listener->fd(), SO_ACCEPTCONN), 1) << "listening";
+  EXPECT_EQ(socketOption(listener->fd(), SO_REUSEADDR), 1);
 }
 
 // listen() on a socket that was never bound still works: the kernel binds it
