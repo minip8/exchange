@@ -1,5 +1,6 @@
 #include <sys/socket.h>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <print>
@@ -15,7 +16,15 @@ int main() {
     return 1;
   }
   auto& listener = *opened;
-  std::array<std::byte, 4096> buf{};
+  constexpr std::string_view prefix = "hello ";
+  std::array<std::byte, 4096> recvBuf;
+  std::array<std::byte, recvBuf.size() + prefix.size()> sendBuf;
+  // copy string into sendBuf prefix
+  {
+    static_assert(prefix.size() <= sendBuf.size());
+    auto prefixBytes = std::as_bytes(std::span{prefix});
+    std::ranges::copy(prefixBytes, sendBuf.begin());
+  }
   while (true) {
     auto accepted = listener.accept();
     if (!accepted.has_value()) {
@@ -24,13 +33,17 @@ int main() {
     }
     auto& [conn, peer] = *accepted;
     while (true) {
-      auto n = conn.recv(buf);
+      auto n = conn.recv(recvBuf);
       if (!n.has_value()) {
         std::println(stderr, "err: {}", n.error());
         break;
       }
       if (*n == 0) break;
-      if (auto res = sendAll(conn, std::span{buf}.first(*n)); !res) {
+      std::copy(recvBuf.begin(), recvBuf.begin() + *n,
+                sendBuf.begin() + prefix.size());
+      if (auto res =
+              sendAll(conn, std::span{sendBuf}.first(prefix.size() + *n));
+          !res) {
         std::println(stderr, "err: {}", res.error());
         break;
       }
