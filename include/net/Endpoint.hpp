@@ -44,7 +44,7 @@ struct std::formatter<Exchange::Net::Ipv4> {
     return it;
   }
 
-  auto format(const Exchange::Net::Ipv4& ip, std::format_context& ctx) const {
+  auto format(const Exchange::Net::Ipv4 ip, std::format_context& ctx) const {
     uint32_t mask = 0xFF000000;
     return std::format_to(ctx.out(), "{}.{}.{}.{}", (mask & ip.value) >> 24,
                           ((mask >> 8) & ip.value) >> 16,
@@ -55,7 +55,7 @@ struct std::formatter<Exchange::Net::Ipv4> {
 
 template <>
 struct std::formatter<Exchange::Net::Port> : std::formatter<uint16_t> {
-  auto format(const Exchange::Net::Port& p, std::format_context& ctx) const {
+  auto format(const Exchange::Net::Port p, std::format_context& ctx) const {
     return std::formatter<uint16_t>::format(p.value, ctx);
   }
 };
@@ -69,8 +69,7 @@ struct std::formatter<Exchange::Net::Endpoint> {
     return it;
   }
 
-  auto format(const Exchange::Net::Endpoint& e,
-              std::format_context& ctx) const {
+  auto format(const Exchange::Net::Endpoint e, std::format_context& ctx) const {
     return std::format_to(ctx.out(), "{}:{}", e.ip, e.port);
   }
 };
