@@ -32,6 +32,7 @@ int main() {
       continue;
     }
     auto& [conn, peer] = *accepted;
+    std::println("connected: {}", peer);
     while (true) {
       auto n = conn.recv(recvBuf);
       if (!n.has_value()) {
@@ -48,5 +49,6 @@ int main() {
         break;
       }
     }
+    std::println("disconnected: {}", peer);
   }
 }
