@@ -4,6 +4,7 @@ add_executable(net_tests
   SocketTest.cpp
   EndpointTest.cpp
   NetErrorTest.cpp
+  ProtocolTest.cpp
   ConnectionTest.cpp
 )
 # `net` brings in include/ and debug_options (sanitizers + warnings in Debug).
