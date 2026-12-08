@@ -18,6 +18,7 @@
 
 #include "net/Endpoint.hpp"
 #include "net/NetError.hpp"
+#include "net/Protocol.hpp"
 #include "net/Socket.hpp"
 
 // GoogleTest finds PrintTo by ADL, so these must live in the types' own
@@ -37,6 +38,12 @@ inline void PrintTo(const Endpoint& e, std::ostream* os) {
   *os << ':' << e.port.value;
 }
 }  // namespace Exchange::Net
+
+namespace Exchange::Net::Wire {
+inline void PrintTo(DecodeError e, std::ostream* os) {
+  *os << std::format("{}", e);
+}
+}  // namespace Exchange::Net::Wire
 
 namespace Exchange::Net::Test {
 
