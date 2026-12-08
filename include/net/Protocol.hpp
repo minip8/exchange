@@ -4,8 +4,14 @@
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
+#include <format>
+#include <optional>
 #include <span>
 #include <type_traits>
+#include <variant>
+
+#include "utility/EnumToString.hpp"
 
 namespace Exchange::Net::Wire {
 
@@ -32,6 +38,8 @@ struct NewOrder {
   std::uint64_t quantity{};
   std::uint8_t side{};
   std::array<std::uint8_t, 7> reserved{};
+
+  friend bool operator==(const NewOrder&, const NewOrder&) = default;
 };
 static_assert(sizeof(NewOrder) == 40);
 static_assert(std::has_unique_object_representations_v<NewOrder>);
@@ -43,10 +51,54 @@ static_assert(offsetof(NewOrder, side) == 32);
 static_assert(offsetof(NewOrder, reserved) == 33);
 
 template <typename T>
-constexpr std::uint16_t frameSize{sizeof(T) + sizeof(Header)};
+inline constexpr std::uint16_t frameSize{sizeof(T) + sizeof(Header)};
+static_assert(frameSize<NewOrder> == 44);
 
 /*
  * bytes in buffer >= frameSize<NewOrder>
  */
-std::size_t encode(const NewOrder& order, std::span<std::byte> buffer);
+[[nodiscard]] std::size_t encode(const NewOrder& order,
+                                 std::span<std::byte> buffer);
+
+/*
+ * one of these errors means the caller should close the connection
+ */
+enum class DecodeError : std::uint8_t {
+  BadVersion,
+  UnknownType,  // also includes the wrong direction (i.e. server to client)
+  BadLength,
+};
+
+/*
+ * the set of message types that we can receive from the client
+ */
+using ClientMessage = std::variant<NewOrder>;
+
+struct Decoded {
+  ClientMessage message{};
+  std::size_t consumed{};
+};
+
+/*
+ * buffer is received bytes so far
+ */
+[[nodiscard]] std::expected<std::optional<Decoded>, DecodeError>
+decodeClientMessage(std::span<const std::byte> buffer);
+
 }  // namespace Exchange::Net::Wire
+
+template <>
+struct std::formatter<Exchange::Net::Wire::DecodeError> {
+  template <typename ParseContext>
+  constexpr auto parse(ParseContext& ctx) {
+    auto it = ctx.begin();
+    if (it != ctx.end() && *it != '}')
+      throw std::format_error("Invalid format specifier for DecodeError");
+    return it;
+  }
+
+  template <typename FormatContext>
+  auto format(Exchange::Net::Wire::DecodeError e, FormatContext& ctx) const {
+    return std::format_to(ctx.out(), "{}", enum_to_string(e));
+  }
+};
