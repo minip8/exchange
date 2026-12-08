@@ -2,7 +2,9 @@
 .vscode/
 .cache/
 .observations/
-.claude/
+# .claude/rules/ is tracked; local settings and worktrees are not.
+.claude/settings.local.json
+.claude/worktrees/
 CMakeFiles/
 build/
 external/

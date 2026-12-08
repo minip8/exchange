@@ -289,6 +289,7 @@ exactly seven hex characters, which is what keeps `plots/`, `net/` and
 `archive_broken_suite/` out of the history walk as siblings.
 
 Plots reach git only through `scripts/publish_bench_plots.sh`, which copies the
-per-commit PNGs the README embeds into tracked `docs/bench/<shortsha>/` and
-prints the matching markdown. Publishing is a deliberate step, so a scratch run
+per-commit PNGs into tracked `docs/bench/<shortsha>/` and prints the matching
+markdown for [bench/README.md](bench/README.md), the commit-by-commit results
+write-up. Publishing is a deliberate step, so a scratch run
 never lands in the repo just because it was measured last.

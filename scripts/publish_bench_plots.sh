@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Copy per-commit benchmark plots out of gitignored bench/results/ into tracked
-# docs/bench/, which is what README.md embeds.
+# docs/bench/, which is what docs/bench/README.md embeds.
 #
-#   scripts/publish_bench_plots.sh                 publish the README commit set
+#   scripts/publish_bench_plots.sh                 publish the docs/bench/README.md commit set
 #   scripts/publish_bench_plots.sh <sha> [<sha>…]  publish specific commits
 #
 # A copy step rather than un-ignoring bench/results/, on purpose: publishing is
 # then an explicit act, so a scratch run or a dirty-tree experiment never lands
 # in git just because it happened to be the last thing measured.
 #
-# Also prints the markdown block for each commit, since the numbers in README.md
+# Also prints the markdown block for each commit, since the numbers in docs/bench/README.md
 # have to agree with the plots sitting beside them.
 set -euo pipefail
 
@@ -17,8 +17,8 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RESULTS="${REPO_ROOT}/bench/results"
 DOCS="${REPO_ROOT}/docs/bench"
 
-# The commits README.md tells the story with. Keep in sync with its
-# "## Benchmarks (OrderBook)" section.
+# The commits docs/bench/README.md tells the story with. Keep in sync with its
+# sections and with the summary table in the top-level README.md.
 DEFAULT_COMMITS=(612785f 28895d3 83bd5ae f8c5fb6 586ecc6 cb5c9ca)
 
 COMMITS=("$@")
@@ -37,7 +37,7 @@ for sha in "${COMMITS[@]}"; do
   fi
   dest="${DOCS}/${sha}"
   mkdir -p "${dest}"
-  # The three the README embeds. flash1_latency.png is present only where the
+  # The three docs/bench/README.md embeds. flash1_latency.png is present only where the
   # distribution has been measured (bench_backfill.sh --hist-only), so it is
   # copied when it exists and silently skipped when it does not.
   copied=()

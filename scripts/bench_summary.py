@@ -2,10 +2,10 @@
 # /// script
 # requires-python = ">=3.12"
 # ///
-"""Print the README markdown block for one or more measured commits.
+"""Print the docs/bench/README.md markdown block for one or more measured commits.
 
 Reads the newest record in bench/results/<sha>/ and renders the numbers exactly
-as README.md carries them, so the prose and the plots beside it cannot drift
+as docs/bench/README.md carries them, so the prose and the plots beside it cannot drift
 apart. Invoked by scripts/publish_bench_plots.sh; also useful on its own.
 
     scripts/bench_summary.py 586ecc6 cb5c9ca
@@ -110,7 +110,7 @@ def main(argv):
         for stem, alt in (("flash1", "flash1 throughput"), ("gb", "microbenchmarks"),
                           ("flash1_latency", "per-operation latency distribution")):
             if (RESULTS / sha / "plots" / f"{stem}.png").exists():
-                print(f"![{alt}](docs/bench/{sha}/{stem}.png)")
+                print(f"![{alt}]({sha}/{stem}.png)")  # relative to docs/bench/
         print()
     return 0
 

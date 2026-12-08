@@ -37,7 +37,7 @@ COMMIT_DIR_RE = re.compile(r"^[0-9a-f]{7}$")
 # Canonical scenario order; also the fixed color-slot assignment.
 SCENARIOS = ["static", "normal", "swing-25", "swing-40", "flash-crash"]
 
-# Baseline from CLAUDE.md (WSL2, July 2026) — update there first, then here.
+# Baseline from docs/BENCHMARKING.md (WSL2, July 2026) — update there first, then here.
 # Deliberately kept low: this is an early-history snapshot, not a current
 # measurement, so the +N% deltas printed against it routinely run into the
 # thousands of percent. That is expected and is not a sign of a broken run —
