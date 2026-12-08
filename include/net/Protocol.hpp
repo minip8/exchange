@@ -42,8 +42,11 @@ static_assert(offsetof(NewOrder, quantity) == 24);
 static_assert(offsetof(NewOrder, side) == 32);
 static_assert(offsetof(NewOrder, reserved) == 33);
 
+template <typename T>
+constexpr std::uint16_t frameSize{sizeof(T) + sizeof(Header)};
+
 /*
- * bytes in buffer >= sizeof(order) + sizeof(Header)
+ * bytes in buffer >= frameSize<NewOrder>
  */
 std::size_t encode(const NewOrder& order, std::span<std::byte> buffer);
 }  // namespace Exchange::Net::Wire
