@@ -1,9 +1,12 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <bit>
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <expected>
 #include <format>
 #include <optional>
@@ -20,6 +23,25 @@ static constexpr std::uint8_t kSideBuy = 0;
 static constexpr std::uint8_t kSideSell = 1;
 
 static_assert(std::endian::native == std::endian::little);
+
+/*
+ * one of these errors means the caller should close the connection
+ */
+enum class DecodeError : std::uint8_t {
+  BadVersion,
+  UnknownType,  // also includes the wrong direction (i.e. server to client)
+  BadLength,
+};
+
+enum class RejectReason : std::uint8_t {
+  UnknownSymbol = 1,
+  InvalidSymbol,
+  InvalidSide,
+  InvalidQuantity,
+  InvalidPrice,
+  OrderNotFound,
+  NotOwner
+};
 
 struct Header {
   std::uint16_t length{};
@@ -52,34 +74,58 @@ static_assert(offsetof(NewOrder, quantity) == 24);
 static_assert(offsetof(NewOrder, side) == 32);
 static_assert(offsetof(NewOrder, reserved) == 33);
 
+struct Ack {
+  static constexpr std::uint8_t kType = 0x81;
+  std::uint64_t clientOrderId{};
+  std::uint64_t orderId{};
+};
+static_assert(sizeof(Ack) == 16);
+static_assert(std::has_unique_object_representations_v<Ack>);
+static_assert(offsetof(Ack, clientOrderId) == 0);
+static_assert(offsetof(Ack, orderId) == 8);
+
+struct Reject {
+  static constexpr std::uint8_t kType = 0x82;
+  std::uint64_t clientOrderId{};
+  std::uint8_t reason{};
+  std::array<std::uint8_t, 7> reserved{};
+};
+static_assert(sizeof(Reject) == 16);
+static_assert(std::has_unique_object_representations_v<Reject>);
+static_assert(offsetof(Reject, clientOrderId) == 0);
+static_assert(offsetof(Reject, reason) == 8);
+static_assert(offsetof(Reject, reserved) == 9);
+static_assert(
+    std::is_same_v<std::underlying_type_t<RejectReason>, std::uint8_t>);
+
 template <typename T>
 inline constexpr std::uint16_t frameSize{sizeof(T) + sizeof(Header)};
 static_assert(frameSize<NewOrder> == 44);
+static_assert(frameSize<Ack> == 20);
+static_assert(frameSize<Reject> == 20);
+
+template <typename T>
+concept WireMessage =
+    requires { T::kType; } && std::has_unique_object_representations_v<T>;
 
 /*
- * bytes in buffer >= frameSize<NewOrder>
+ * bytes in buffer >= frameSize<T>
  */
-[[nodiscard]] std::size_t encode(const NewOrder& order,
-                                 std::span<std::byte> buffer);
-
-/*
- * one of these errors means the caller should close the connection
- */
-enum class DecodeError : std::uint8_t {
-  BadVersion,
-  UnknownType,  // also includes the wrong direction (i.e. server to client)
-  BadLength,
-};
-
-enum class RejectReason : std::uint8_t {
-  UnknownSymbol = 1,
-  InvalidSymbol,
-  InvalidSide,
-  InvalidQuantity,
-  InvalidPrice,
-  OrderNotFound,
-  NotOwner
-};
+template <typename T>
+  requires WireMessage<T>
+[[nodiscard]] std::size_t encode(const T& message,
+                                 std::span<std::byte> buffer) {
+  if constexpr (requires { message.reserved; })
+    assert(
+        std::ranges::all_of(message.reserved, [](auto x) { return x == 0; }));
+  auto frame = buffer.first<frameSize<T>>();
+  auto headerSpan = frame.template first<sizeof(Header)>();
+  auto bodySpan = frame.template subspan<sizeof(Header)>();
+  Header header{.length = frameSize<T>, .type = T::kType, .version = kVersion};
+  std::memcpy(headerSpan.data(), &header, sizeof(header));
+  std::memcpy(bodySpan.data(), &message, sizeof(message));
+  return frameSize<T>;
+}
 
 /*
  * the set of message types that we can receive from the client
