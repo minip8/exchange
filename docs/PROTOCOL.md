@@ -55,7 +55,7 @@ the same fields has no implicit padding and `sizeof` equals the body size.
 | Offset | Field           | Type      | Notes                                                    |
 |--------|-----------------|-----------|----------------------------------------------------------|
 | 0      | `clientOrderId` | `u64`     | Chosen by the client; echoed back in `Ack` / `Reject`    |
-| 8      | `symbol`        | `char[8]` | ASCII, zero-padded; all 8 characters may be used, with no terminator |
+| 8      | `symbol`        | `char[8]` | ASCII, zero-padded; all 8 characters may be used, with no terminator. Must be non-empty, and every byte after the first `\0` must be `\0` |
 | 16     | `price`         | `u64`     | Ticks, must be > 0                                       |
 | 24     | `quantity`      | `u64`     | Must be > 0                                              |
 | 32     | `side`          | `u8`      | `0` = buy, `1` = sell                                    |
@@ -98,15 +98,33 @@ open.
 
 | Code | Name              | When                                                        |
 |------|-------------------|-------------------------------------------------------------|
-| 1    | `UnknownSymbol`   | `symbol` doesn't resolve to a book                          |
-| 2    | `InvalidSide`     | `side` isn't 0 or 1                                         |
-| 3    | `InvalidQuantity` | `quantity == 0`                                             |
-| 4    | `InvalidPrice`    | `price == 0`                                                |
-| 5    | `OrderNotFound`   | Cancel names an order that isn't resting (already filled, already cancelled, or never existed) |
-| 6    | `NotOwner`        | Cancel names an order belonging to another session          |
+| 1    | `UnknownSymbol`   | `symbol` is well-formed but doesn't resolve to a book       |
+| 2    | `InvalidSymbol`   | `symbol` is malformed: empty, or a non-`\0` byte after the first `\0` |
+| 3    | `InvalidSide`     | `side` isn't 0 or 1                                         |
+| 4    | `InvalidQuantity` | `quantity == 0`                                             |
+| 5    | `InvalidPrice`    | `price == 0`                                                |
+| 6    | `OrderNotFound`   | Cancel names an order that isn't resting (already filled, already cancelled, or never existed) |
+| 7    | `NotOwner`        | Cancel names an order belonging to another session          |
 
 `0` is deliberately unused, so a zeroed buffer can never look like a valid
 reason.
+
+`InvalidSymbol` is a client bug (bad bytes); `UnknownSymbol` is a valid ticker
+the exchange doesn't list. Symbol characters are not otherwise restricted in
+v1: any non-`\0` byte is accepted before the terminator.
+
+**Check order.** A NewOrder with several problems gets exactly one reason, the
+first failure in this order:
+
+1. `InvalidSymbol`
+2. `InvalidSide`
+3. `InvalidQuantity`
+4. `InvalidPrice`
+5. `UnknownSymbol`, checked only once all of the above pass, because it needs
+   the exchange's book list rather than the message alone.
+
+For the first four this is reason-code order. `UnknownSymbol` is the
+exception: it has the lowest code but is checked last.
 
 ## Behaviour
 
@@ -124,6 +142,9 @@ reason.
   responsibility and isn't enforced in v1.
 
 ## Deliberately left out of v1
+
+- **Upper limits on price and quantity** (price bands, maximum order size).
+  v1 only rejects zero.
 
 - **`leavesQuantity` in `Fill`.** The engine doesn't report remaining
   quantity; clients can compute it from their order quantity and the fills

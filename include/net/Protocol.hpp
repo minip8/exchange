@@ -16,6 +16,8 @@
 namespace Exchange::Net::Wire {
 
 inline constexpr std::uint8_t kVersion = 1;
+static constexpr std::uint8_t kSideBuy = 0;
+static constexpr std::uint8_t kSideSell = 1;
 
 static_assert(std::endian::native == std::endian::little);
 
@@ -67,6 +69,16 @@ enum class DecodeError : std::uint8_t {
   BadVersion,
   UnknownType,  // also includes the wrong direction (i.e. server to client)
   BadLength,
+};
+
+enum class RejectReason : std::uint8_t {
+  UnknownSymbol = 1,
+  InvalidSymbol,
+  InvalidSide,
+  InvalidQuantity,
+  InvalidPrice,
+  OrderNotFound,
+  NotOwner
 };
 
 /*
