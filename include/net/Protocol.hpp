@@ -132,17 +132,29 @@ template <typename T>
  */
 using ClientMessage = std::variant<NewOrder>;
 
+/*
+ * the set of message types that we send from the server
+ */
+using ServerMessage = std::variant<Ack, Reject>;
+
+template <typename Message>
 struct Decoded {
-  ClientMessage message{};
+  Message message{};
   std::size_t consumed{};
 };
+
+template <typename Message>
+using DecodeResult =
+    std::expected<std::optional<Decoded<Message>>, DecodeError>;
 
 /*
  * buffer is received bytes so far
  */
-[[nodiscard]] std::expected<std::optional<Decoded>, DecodeError>
-decodeClientMessage(std::span<const std::byte> buffer);
+[[nodiscard]] DecodeResult<ClientMessage> decodeClientMessage(
+    std::span<const std::byte> buffer);
 
+[[nodiscard]] DecodeResult<ServerMessage> decodeServerMessage(
+    std::span<const std::byte> buffer);
 }  // namespace Exchange::Net::Wire
 
 template <>

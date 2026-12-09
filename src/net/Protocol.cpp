@@ -16,9 +16,9 @@ namespace {
 /*
  * decodes a frame with supposed message of type T
  */
-template <typename T>
-std::expected<std::optional<Decoded>, DecodeError> decodeAs(
-    const Header& header, std::span<const std::byte> buffer) {
+template <typename T, typename Message>
+DecodeResult<Message> decodeAs(const Header& header,
+                               std::span<const std::byte> buffer) {
   if (header.length != frameSize<T>)
     return std::unexpected(DecodeError::BadLength);
   if (buffer.size() < frameSize<T>) return std::nullopt;
@@ -26,12 +26,11 @@ std::expected<std::optional<Decoded>, DecodeError> decodeAs(
   T message;
   auto body = buffer.subspan<sizeof(Header), sizeof(T)>();
   std::memcpy(&message, body.data(), body.size());
-  return Decoded{.message = message, .consumed = frameSize<T>};
+  return Decoded<Message{.message = message, .consumed = frameSize<T>};
 }
-}  // namespace
 
-std::expected<std::optional<Decoded>, DecodeError> decodeClientMessage(
-    std::span<const std::byte> buffer) {
+template <typename Message>
+DecodeResult<Message> decodeMessage(std::span<const std::byte> buffer) {
   if (buffer.size() < sizeof(Header)) return std::nullopt;
 
   Header header;
@@ -44,13 +43,24 @@ std::expected<std::optional<Decoded>, DecodeError> decodeClientMessage(
 #ifndef __clangd__
   template for (constexpr auto alternative :
                 std::define_static_array(std::meta::template_arguments_of(
-                    std::meta::dealias(^^ClientMessage)))) {
+                    std::meta::dealias(^^Message)))) {
     using T = typename[:alternative:];
-    if (header.type == T::kType) return decodeAs<T>(header, buffer);
+    if (header.type == T::kType) return decodeAs<T, Message>(header, buffer);
   }
 #endif
 #pragma GCC diagnostic pop
   return std::unexpected(DecodeError::UnknownType);
+}
+}  // namespace
+
+DecodeResult<ClientMessage> decodeClientMessage(
+    std::span<const std::byte> buffer) {
+  return decodeMessage<ClientMessage>(buffer);
+}
+
+DecodeResult<ServerMessage> decodeServerMessage(
+    std::span<const std::byte> buffer) {
+  return decodeMessage<ServerMessage>(buffer);
 }
 
 }  // namespace Exchange::Net::Wire
