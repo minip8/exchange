@@ -26,7 +26,7 @@ DecodeResult<Message> decodeAs(const Header& header,
   T message;
   auto body = buffer.subspan<sizeof(Header), sizeof(T)>();
   std::memcpy(&message, body.data(), body.size());
-  return Decoded<Message{.message = message, .consumed = frameSize<T>};
+  return Decoded<Message>{.message = message, .consumed = frameSize<T>};
 }
 
 template <typename Message>

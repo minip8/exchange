@@ -10,6 +10,7 @@
 #include <format>
 #include <optional>
 #include <span>
+#include <utility>
 #include <variant>
 
 #include "NetTestSupport.hpp"
@@ -281,6 +282,143 @@ TEST(ProtocolTest, DecodeErrorFormatsAsName) {
   EXPECT_EQ(std::format("{}", DecodeError::BadVersion), "BadVersion");
   EXPECT_EQ(std::format("{}", DecodeError::UnknownType), "UnknownType");
   EXPECT_EQ(std::format("{}", DecodeError::BadLength), "BadLength");
+}
+
+// ---------------------------------------------------------------------------
+// Server -> client messages: Ack and Reject
+
+// Distinct from the client order id, so a swapped field is visible.
+constexpr Ack kSampleAck{
+    .clientOrderId = 0x0102030405060708,
+    .orderId = 0x1112131415161718,
+};
+
+constexpr auto kSampleAckFrame = bytes(
+    // header
+    0x14, 0x00,  // length = 20
+    0x81,        // type = Ack
+    0x01,        // version = 1
+    // body
+    0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01,  // clientOrderId
+    0x18, 0x17, 0x16, 0x15, 0x14, 0x13, 0x12, 0x11   // orderId
+);
+static_assert(kSampleAckFrame.size() == frameSize<Ack>);
+
+constexpr Reject kSampleReject{
+    .clientOrderId = 0x0102030405060708,
+    .reason = static_cast<std::uint8_t>(RejectReason::InvalidSide),
+};
+
+constexpr auto kSampleRejectFrame = bytes(
+    // header
+    0x14, 0x00,  // length = 20
+    0x82,        // type = Reject
+    0x01,        // version = 1
+    // body
+    0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01,  // clientOrderId
+    0x03,                                            // reason = InvalidSide
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00         // reserved
+);
+static_assert(kSampleRejectFrame.size() == frameSize<Reject>);
+
+TEST(ProtocolTest, EncodeAckMatchesSpecBytes) {
+  std::array<std::byte, frameSize<Ack>> buf{};
+  EXPECT_EQ(encode(kSampleAck, buf), frameSize<Ack>);
+  EXPECT_EQ(buf, kSampleAckFrame);
+}
+
+TEST(ProtocolTest, EncodeRejectMatchesSpecBytes) {
+  std::array<std::byte, frameSize<Reject>> buf{};
+  EXPECT_EQ(encode(kSampleReject, buf), frameSize<Reject>);
+  EXPECT_EQ(buf, kSampleRejectFrame);
+}
+
+#ifndef NDEBUG
+TEST(ProtocolDeathTest, EncodeRejectWithNonZeroReservedAborts) {
+  Reject reject = kSampleReject;
+  reject.reserved[6] = 1;
+  std::array<std::byte, frameSize<Reject>> buf{};
+  EXPECT_DEATH((void)encode(reject, buf), "Assertion");
+}
+#endif
+
+TEST(ProtocolTest, DecodeServerMessageRoundTripsAck) {
+  const auto r = decodeServerMessage(kSampleAckFrame);
+  ASSERT_TRUE(r.has_value()) << std::format("{}", r.error());
+  ASSERT_TRUE(r->has_value()) << "complete frame reported as incomplete";
+  EXPECT_EQ((*r)->consumed, frameSize<Ack>);
+
+  const auto* ack = std::get_if<Ack>(&(*r)->message);
+  ASSERT_NE(ack, nullptr) << "decoded to the wrong message type";
+  EXPECT_EQ(ack->clientOrderId, kSampleAck.clientOrderId);
+  EXPECT_EQ(ack->orderId, kSampleAck.orderId);
+}
+
+TEST(ProtocolTest, DecodeServerMessageRoundTripsReject) {
+  const auto r = decodeServerMessage(kSampleRejectFrame);
+  ASSERT_TRUE(r.has_value()) << std::format("{}", r.error());
+  ASSERT_TRUE(r->has_value()) << "complete frame reported as incomplete";
+  EXPECT_EQ((*r)->consumed, frameSize<Reject>);
+
+  const auto* reject = std::get_if<Reject>(&(*r)->message);
+  ASSERT_NE(reject, nullptr) << "decoded to the wrong message type";
+  EXPECT_EQ(reject->clientOrderId, kSampleReject.clientOrderId);
+  EXPECT_EQ(reject->reason, kSampleReject.reason);
+}
+
+// With two alternatives the dispatch actually has to choose: an Ack then a
+// Reject in one buffer must come out as exactly that, in that order.
+TEST(ProtocolTest, DecodeServerMessageBackToBackAckThenReject) {
+  std::array<std::byte, frameSize<Ack> + frameSize<Reject>> buf{};
+  std::ranges::copy(kSampleAckFrame, buf.begin());
+  std::ranges::copy(kSampleRejectFrame, buf.begin() + kSampleAckFrame.size());
+
+  const auto first = decodeServerMessage(buf);
+  ASSERT_TRUE(first.has_value() && first->has_value());
+  EXPECT_NE(std::get_if<Ack>(&(*first)->message), nullptr);
+
+  const auto second =
+      decodeServerMessage(std::span{buf}.subspan((*first)->consumed));
+  ASSERT_TRUE(second.has_value() && second->has_value());
+  EXPECT_NE(std::get_if<Reject>(&(*second)->message), nullptr);
+  EXPECT_EQ((*first)->consumed + (*second)->consumed, buf.size());
+}
+
+TEST(ProtocolTest, DecodeServerMessageEveryPrefixNeedsMore) {
+  for (std::size_t n = 0; n < kSampleAckFrame.size(); ++n) {
+    SCOPED_TRACE(std::format("prefix length {}", n));
+    const auto r = decodeServerMessage(std::span{kSampleAckFrame}.first(n));
+    ASSERT_TRUE(r.has_value()) << std::format("{}", r.error());
+    EXPECT_FALSE(r->has_value());
+  }
+}
+
+// Ack's type with NewOrder's length: the length is checked against the type
+// the header names, not against any known size.
+TEST(ProtocolTest, DecodeServerMessageWrongLengthForTypeFails) {
+  const auto frame = withLength(kSampleAckFrame, frameSize<NewOrder>);
+  const auto r = decodeServerMessage(frame);
+  ASSERT_FALSE(r.has_value());
+  EXPECT_EQ(r.error(), DecodeError::BadLength);
+}
+
+// Each side only accepts what it should receive: a message sent in the wrong
+// direction is an unknown type to that decoder.
+TEST(ProtocolTest, ClientDecoderRejectsServerMessages) {
+  for (const auto& [name, frame] :
+       {std::pair{"Ack", std::span<const std::byte>{kSampleAckFrame}},
+        std::pair{"Reject", std::span<const std::byte>{kSampleRejectFrame}}}) {
+    SCOPED_TRACE(name);
+    const auto r = decodeClientMessage(frame);
+    ASSERT_FALSE(r.has_value()) << "client decoder accepted a server message";
+    EXPECT_EQ(r.error(), DecodeError::UnknownType);
+  }
+}
+
+TEST(ProtocolTest, ServerDecoderRejectsClientMessages) {
+  const auto r = decodeServerMessage(kSampleOrderFrame);
+  ASSERT_FALSE(r.has_value()) << "server decoder accepted a NewOrder";
+  EXPECT_EQ(r.error(), DecodeError::UnknownType);
 }
 
 }  // namespace
