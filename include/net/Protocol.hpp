@@ -19,8 +19,8 @@
 namespace Exchange::Net::Wire {
 
 inline constexpr std::uint8_t kVersion = 1;
-static constexpr std::uint8_t kSideBuy = 0;
-static constexpr std::uint8_t kSideSell = 1;
+inline constexpr std::uint8_t kSideBuy = 0;
+inline constexpr std::uint8_t kSideSell = 1;
 
 static_assert(std::endian::native == std::endian::little);
 
