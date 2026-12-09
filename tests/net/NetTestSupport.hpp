@@ -20,6 +20,8 @@
 #include "net/NetError.hpp"
 #include "net/Protocol.hpp"
 #include "net/Socket.hpp"
+#include "types/OrderSide.hpp"
+#include "utility/EnumToString.hpp"
 
 // GoogleTest finds PrintTo by ADL, so these must live in the types' own
 // namespace. They make a failed EXPECT_EQ print "127.0.0.1:8080" rather than a
@@ -43,7 +45,14 @@ namespace Exchange::Net::Wire {
 inline void PrintTo(DecodeError e, std::ostream* os) {
   *os << std::format("{}", e);
 }
+inline void PrintTo(RejectReason r, std::ostream* os) {
+  *os << enum_to_string(r);
+}
 }  // namespace Exchange::Net::Wire
+
+namespace Exchange::Types {
+inline void PrintTo(OrderSide s, std::ostream* os) { *os << enum_to_string(s); }
+}  // namespace Exchange::Types
 
 namespace Exchange::Net::Test {
 
