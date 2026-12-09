@@ -1,6 +1,5 @@
 #include "net/Protocol.hpp"
 
-#include <algorithm>
 #include <cassert>
 #include <cstring>
 #include <expected>
