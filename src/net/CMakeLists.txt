@@ -3,6 +3,7 @@ add_library(net
   Socket.cpp
   Protocol.cpp
   Validate.cpp
+  Session.cpp
 )
 # PUBLIC: net's headers will name engine types, so anything that uses net
 # needs engine too. This also brings in include/ and debug_options.
