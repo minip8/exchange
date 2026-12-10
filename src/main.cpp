@@ -66,7 +66,7 @@ int main() {
   const auto fills{me.addOrder(
       *nvda_id, Engine::Order{
                     Types::OrderPrice{100},
-                    Types::OrderTime{std::chrono::high_resolution_clock::now()},
+                    Types::OrderTime{std::chrono::steady_clock::now()},
                     Types::OrderQuantity{3},
                     Types::OrderSide::Buy,
                 })};

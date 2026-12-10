@@ -68,7 +68,10 @@ namespace Exchange::Bench {
 using namespace Exchange::Engine;
 using namespace Exchange::Types;
 
-using Clock = std::chrono::high_resolution_clock;
+// Whatever clock OrderTime is built on, rather than naming one: bench_backfill.sh
+// copies this file into historical trees, where OrderTime predates the switch
+// from high_resolution_clock to steady_clock.
+using Clock = OrderTime::T::clock;
 
 /*
 The mid price every fixture is built around. Well clear of zero so a deep book

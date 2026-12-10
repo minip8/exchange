@@ -4,7 +4,7 @@
 
 namespace Exchange::Types {
 struct OrderTime {
-  using T = std::chrono::time_point<std::chrono::high_resolution_clock>;
+  using T = std::chrono::time_point<std::chrono::steady_clock>;
   T value{};
 
   explicit OrderTime(T v) : value(v) {}
